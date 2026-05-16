@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Yahoo Finance Decision Tree</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="min-h-screen bg-zinc-50 text-zinc-950">
+  <main class="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
+    <section class="mb-8">
+      <p class="text-sm font-semibold uppercase tracking-wide text-emerald-700">Local Flask app</p>
+      <h1 class="mt-2 text-3xl font-bold tracking-tight sm:text-4xl">Yahoo Finance next-week direction classifier</h1>
+      <p class="mt-3 max-w-3xl text-zinc-600">
+        Enter a ticker symbol to download one year of end-of-day prices, build technical indicators,
+        train a decision tree on the first 70% of observations, and evaluate the remaining holdout set.
+      </p>
+    </section>
+
+    <form method="post" class="mb-8 flex flex-col gap-3 rounded-lg border border-zinc-200 bg-white p-4 shadow-sm sm:flex-row sm:items-end">
+      <label class="flex-1">
+        <span class="mb-1 block text-sm font-medium text-zinc-800">Symbol</span>
+        <input
+          name="symbol"
+          value="{{ symbol }}"
+          placeholder="TSLA"
+          class="w-full rounded-md border border-zinc-300 px-3 py-2 text-base outline-none ring-emerald-500 transition focus:border-emerald-600 focus:ring-2"
+        >
+      </label>
+      <button class="inline-flex items-center justify-center rounded-md bg-emerald-700 px-5 py-2.5 font-semibold text-white shadow-sm transition hover:bg-emerald-800 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+        Run model
+      </button>
+    </form>
+
+    {% if error %}
+      <div class="mb-8 rounded-lg border border-red-200 bg-red-50 p-4 text-red-800">
+        {{ error }}
+      </div>
+    {% endif %}
+
+    {% if result %}
+      <section class="mb-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div class="rounded-lg border border-zinc-200 bg-white p-4 shadow-sm">
+          <p class="text-sm text-zinc-500">Symbol</p>
+          <p class="mt-1 text-2xl font-bold">{{ result.symbol }}</p>
+        </div>
+        <div class="rounded-lg border border-zinc-200 bg-white p-4 shadow-sm">
+          <p class="text-sm text-zinc-500">Modeled rows</p>
+          <p class="mt-1 text-2xl font-bold">{{ result.rows }}</p>
+        </div>
+        <div class="rounded-lg border border-zinc-200 bg-white p-4 shadow-sm">
+          <p class="text-sm text-zinc-500">Training rows</p>
+          <p class="mt-1 text-2xl font-bold">{{ result.train_rows }}</p>
+        </div>
+        <div class="rounded-lg border border-zinc-200 bg-white p-4 shadow-sm">
+          <p class="text-sm text-zinc-500">Holdout rows</p>
+          <p class="mt-1 text-2xl font-bold">{{ result.test_rows }}</p>
+        </div>
+      </section>
+
+      <section class="mb-8 rounded-lg border border-zinc-200 bg-white p-4 shadow-sm">
+        <div class="mb-4 flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
+          <div>
+            <h2 class="text-xl font-bold">Classification performance</h2>
+            <p class="text-sm text-zinc-500">{{ result.start_date }} to {{ result.end_date }}</p>
+          </div>
+          <p class="text-sm text-zinc-500">Presentation updated: <span class="font-medium">{{ presentation_file }}</span></p>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="min-w-full divide-y divide-zinc-200 text-sm">
+            <thead class="bg-zinc-100 text-left text-xs font-semibold uppercase tracking-wide text-zinc-600">
+              <tr>
+                <th class="px-3 py-3">Split</th>
+                <th class="px-3 py-3">Accuracy</th>
+                <th class="px-3 py-3">DOWN precision</th>
+                <th class="px-3 py-3">DOWN recall</th>
+                <th class="px-3 py-3">UP precision</th>
+                <th class="px-3 py-3">UP recall</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-zinc-100">
+              <tr>
+                <td class="px-3 py-3 font-medium">Training</td>
+                <td class="px-3 py-3">{{ "%.3f"|format(result.train_metrics.accuracy) }}</td>
+                <td class="px-3 py-3">{{ "%.3f"|format(result.train_metrics.down_precision) }}</td>
+                <td class="px-3 py-3">{{ "%.3f"|format(result.train_metrics.down_recall) }}</td>
+                <td class="px-3 py-3">{{ "%.3f"|format(result.train_metrics.up_precision) }}</td>
+                <td class="px-3 py-3">{{ "%.3f"|format(result.train_metrics.up_recall) }}</td>
+              </tr>
+              <tr>
+                <td class="px-3 py-3 font-medium">Holdout</td>
+                <td class="px-3 py-3">{{ "%.3f"|format(result.test_metrics.accuracy) }}</td>
+                <td class="px-3 py-3">{{ "%.3f"|format(result.test_metrics.down_precision) }}</td>
+                <td class="px-3 py-3">{{ "%.3f"|format(result.test_metrics.down_recall) }}</td>
+                <td class="px-3 py-3">{{ "%.3f"|format(result.test_metrics.up_precision) }}</td>
+                <td class="px-3 py-3">{{ "%.3f"|format(result.test_metrics.up_recall) }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="mb-8 grid gap-6 lg:grid-cols-[1fr_1.25fr]">
+        <div class="rounded-lg border border-zinc-200 bg-white p-4 shadow-sm">
+          <h2 class="text-xl font-bold">Features</h2>
+          <div class="mt-4 flex flex-wrap gap-2">
+            {% for feature in result.features %}
+              <span class="rounded-md bg-emerald-50 px-3 py-1 text-sm font-medium text-emerald-800">{{ feature }}</span>
+            {% endfor %}
+          </div>
+
+          <h3 class="mt-6 font-semibold">Holdout confusion matrix</h3>
+          <table class="mt-3 w-full table-fixed border-collapse text-center text-sm">
+            <tbody>
+              <tr>
+                <td class="border border-zinc-200 bg-zinc-100 p-2"></td>
+                <td class="border border-zinc-200 bg-zinc-100 p-2 font-medium">Pred DOWN</td>
+                <td class="border border-zinc-200 bg-zinc-100 p-2 font-medium">Pred UP</td>
+              </tr>
+              <tr>
+                <td class="border border-zinc-200 bg-zinc-100 p-2 font-medium">True DOWN</td>
+                <td class="border border-zinc-200 p-2">{{ result.test_metrics.confusion_matrix[0][0] }}</td>
+                <td class="border border-zinc-200 p-2">{{ result.test_metrics.confusion_matrix[0][1] }}</td>
+              </tr>
+              <tr>
+                <td class="border border-zinc-200 bg-zinc-100 p-2 font-medium">True UP</td>
+                <td class="border border-zinc-200 p-2">{{ result.test_metrics.confusion_matrix[1][0] }}</td>
+                <td class="border border-zinc-200 p-2">{{ result.test_metrics.confusion_matrix[1][1] }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="rounded-lg border border-zinc-200 bg-white p-4 shadow-sm">
+          <h2 class="mb-4 text-xl font-bold">Decision tree</h2>
+          <img src="{{ url_for('static', filename=result.tree_image) }}" alt="Decision tree for {{ result.symbol }}" class="w-full rounded-md border border-zinc-200">
+        </div>
+      </section>
+
+      <section class="rounded-lg border border-zinc-200 bg-white p-4 shadow-sm">
+        <h2 class="text-xl font-bold">Recent engineered rows</h2>
+        <div class="mt-4 overflow-x-auto">
+          <table class="min-w-full divide-y divide-zinc-200 text-sm">
+            <thead class="bg-zinc-100 text-left text-xs font-semibold uppercase tracking-wide text-zinc-600">
+              <tr>
+                <th class="px-3 py-3">Date</th>
+                <th class="px-3 py-3">Close</th>
+                <th class="px-3 py-3">Label</th>
+                {% for feature in result.features %}
+                  <th class="px-3 py-3">{{ feature }}</th>
+                {% endfor %}
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-zinc-100">
+              {% for row in result.recent_rows %}
+                <tr>
+                  <td class="px-3 py-3 font-medium">{{ row.Date }}</td>
+                  <td class="px-3 py-3">{{ row.Close }}</td>
+                  <td class="px-3 py-3">{{ row.Target_Label }}</td>
+                  {% for feature in result.features %}
+                    <td class="px-3 py-3">{{ row[feature] }}</td>
+                  {% endfor %}
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    {% endif %}
+  </main>
+</body>
+</html>
